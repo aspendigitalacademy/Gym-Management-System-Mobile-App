@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, {useState, useCallback} from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import { getStoredMember } from "../hooks/memberStorage";
 import {
 View,
   Text,
@@ -8,203 +10,86 @@ View,
   Image,
   StatusBar,
   Alert,
+  ActivityIndicator
 } from "react-native";
 import COLORS from "../constants";
+import API from "../hooks/api";
 
-const workoutData = {
-  Monday: {
-    title: "Leg Day",
-    exercises: [
-      {
-        id: 1,
-        name: "Squats",
-        sets: "4 sets × 12 reps",
-        description:
-          "Keep your chest upright and lower your body until your thighs are parallel to the floor.",
-        image:
-          "https://images.unsplash.com/photo-1574680096145-d05b474e2155",
-      },
-      {
-        id: 2,
-        name: "Leg Press",
-        sets: "4 sets × 10 reps",
-        description:
-          "Push through your heels and avoid locking your knees at the top.",
-        image:
-          "https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e",
-      },
-      {
-        id: 3,
-        name: "Walking Lunges",
-        sets: "3 sets × 12 reps",
-        description:
-          "Take controlled steps and keep your front knee aligned with your ankle.",
-        image:
-          "https://images.unsplash.com/photo-1538805060514-97d9cc17730c",
-      },
-    ],
-  },
 
-  Tuesday: {
-    title: "Back Day",
-    exercises: [
-      {
-        id: 1,
-        name: "Deadlift",
-        sets: "4 sets × 8 reps",
-        description:
-          "Keep your back straight and drive through your legs while lifting.",
-        image:
-          "https://images.unsplash.com/photo-1583454110551-21f2fa2afe61",
-      },
-      {
-        id: 2,
-        name: "Barbell Row",
-        sets: "4 sets × 10 reps",
-        description:
-          "Pull the bar toward your lower chest while keeping your torso stable.",
-        image:
-          "https://images.unsplash.com/photo-1581009137042-c552e485697a",
-      },
-      {
-        id: 3,
-        name: "Pull Ups",
-        sets: "3 sets × 8 reps",
-        description:
-          "Pull your chest toward the bar and control the downward movement.",
-        image:
-          "https://images.unsplash.com/photo-1598971639058-a9d2e0f7d31c",
-      },
-    ],
-  },
 
-  Wednesday: {
-    title: "Shoulder Day",
-    exercises: [
-      {
-        id: 1,
-        name: "Shoulder Press",
-        sets: "4 sets × 10 reps",
-        description:
-          "Press the weights overhead without arching your lower back.",
-        image:
-          "https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e",
-      },
-      {
-        id: 2,
-        name: "Lateral Raises",
-        sets: "3 sets × 15 reps",
-        description:
-          "Raise the dumbbells to shoulder height with a slight bend in your elbows.",
-        image:
-          "https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b",
-      },
-      {
-        id: 3,
-        name: "Front Raises",
-        sets: "3 sets × 12 reps",
-        description:
-          "Lift the weights in front of your body using controlled movement.",
-        image:
-          "https://images.unsplash.com/photo-1583454110551-21f2fa2afe61",
-      },
-    ],
-  },
-
-  Thursday: {
-    title: "Chest Day",
-    exercises: [
-      {
-        id: 1,
-        name: "Bench Press",
-        sets: "4 sets × 10 reps",
-        description:
-          "Lower the bar toward the middle of your chest and press upward.",
-        image:
-          "https://images.unsplash.com/photo-1534367610501-7f6f61e7552e",
-      },
-      {
-        id: 2,
-        name: "Chest Fly",
-        sets: "3 sets × 12 reps",
-        description:
-          "Open your arms slowly and squeeze your chest while bringing them together.",
-        image:
-          "https://images.unsplash.com/photo-1574680096145-d05b474e2155",
-      },
-      {
-        id: 3,
-        name: "Push Ups",
-        sets: "3 sets × 15 reps",
-        description:
-          "Keep your body straight and lower your chest toward the floor.",
-        image:
-          "https://images.unsplash.com/photo-1598971639058-a9d2e0f7d31c",
-      },
-    ],
-  },
-
-  Friday: {
-    title: "Arms Day",
-    exercises: [
-      {
-        id: 1,
-        name: "Bicep Curls",
-        sets: "4 sets × 12 reps",
-        description:
-          "Keep your elbows close to your body and avoid swinging the weights.",
-        image:
-          "https://images.unsplash.com/photo-1583454110551-21f2fa2afe61",
-      },
-      {
-        id: 2,
-        name: "Tricep Pushdown",
-        sets: "4 sets × 12 reps",
-        description:
-          "Keep your elbows fixed and fully extend your arms downward.",
-        image:
-          "https://images.unsplash.com/photo-1581009137042-c552e485697a",
-      },
-      {
-        id: 3,
-        name: "Hammer Curls",
-        sets: "3 sets × 12 reps",
-        description:
-          "Hold the dumbbells with your palms facing inward throughout the movement.",
-        image:
-          "https://images.unsplash.com/photo-1538805060514-97d9cc17730c",
-      },
-    ],
-  },
-};
-
-const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 
 
 export default function WorkoutScreen() {
- const member = {
-    name: "Jasim R",
-    userId: "4545",
-    plan: "Premium",
-    remainingDays: 24,
-    attendance: "Present",
-    profileImage:
-      "https://res.cloudinary.com/vdbgtmdn/image/upload/v1/media/members/image1_awbei9",
-  };
-const [selectedDay, setSelectedDay] = useState("Thursday");
+const [workoutDay, setWorkoutDay] = useState(""); 
+  const [workouts, setWorkouts] = useState(""); 
+
+
   const [completedExercises, setCompletedExercises] = useState([]);
 
-  const selectedWorkout = workoutData[selectedDay];
+  
+  const [loading, setLoading] = useState(true);
+    const [member, setMember] = useState(null);
+ 
+ 
+ 
+    const fetchActivity = async (userId) => {
+  try {
+    const response = await API.get(`/member-workout/${userId}/`);
+    setWorkouts(response.data.activities) 
+    setWorkoutDay(response.data.workout_day);
+    
+ 
 
-  const toggleExercise = (exerciseId) => {
-    setCompletedExercises((current) => {
-      if (current.includes(exerciseId)) {
-        return current.filter((id) => id !== exerciseId);
-      }
+  } catch (error) {
+    console.log(error);
+    
+  }
+ 
+}; 
+    useFocusEffect(
+      useCallback(() => {
+        let isActive = true;
+  
+        const loadMember = async () => {
+          try {
+            const storedMember = await getStoredMember();
+            if (isActive) {
+              setMember(storedMember);
+            }await fetchActivity(storedMember.user_id)
+          } catch (error) {
+            if (isActive) {
+              Alert.alert("Error", "Unable to load member details.");
+            }
+          } finally {
+            if (isActive) {
+              setLoading(false);
+            }
+          }
+        };
+  
+        loadMember();
+  
+        return () => {
+          isActive = false;
+        };
+      }, [])
+    );
+    
+    if (loading) {
+      return (
+        <View style={{
+        flex: 1,
+        backgroundColor: COLORS.background,
+        justifyContent: "center",
+        alignItems: "center",
+      }}>
+          <ActivityIndicator size="large" color="#ff6600" />
+        </View>
+      );
+    }
+    
 
-      return [...current, exerciseId];
-    });
-  };
+  
   return (
 <View style={styles.screen}>
       <StatusBar
@@ -222,14 +107,14 @@ const [selectedDay, setSelectedDay] = useState("Thursday");
           </View>
 
           <Image
-            source={{ uri: member.profileImage }}
+            source={{ uri: member.profile_image }}
             style={styles.profileImage}
           />
         </View>
         <View style={styles.header}>
           <Text style={styles.title}>Workout Plan</Text>
           <Text style={styles.subtitle}>
-            Select a day and complete your daily fitness mission.
+            Complete your daily fitness mission.
           </Text>
         </View>
 
@@ -247,28 +132,20 @@ const [selectedDay, setSelectedDay] = useState("Thursday");
               TODAY'S FITNESS MISSION
             </Text>
             <Text style={styles.missionTitle}>
-              {selectedWorkout.title}
+              {workoutDay || "Rest Day"}
             </Text>
             <Text style={styles.missionText}>
-              {selectedWorkout.exercises.length} exercises planned
+              {workouts.length || 0} exercises planned
             </Text>
           </View>
 
-          <View style={styles.progressCircle}>
-            <Text style={styles.progressValue}>
-              {completedExercises.length}/
-              {selectedWorkout.exercises.length}
-            </Text>
-          </View>
+          
         </View>
 
         <Text style={styles.sectionTitle}>Exercises</Text>
 
-        {selectedWorkout.exercises.map((exercise) => {
-          const isCompleted = completedExercises.includes(exercise.id);
-
-          return (
-            <View style={styles.exerciseCard} key={exercise.id}>
+        {workouts.length > 0 ? (workouts.map((exercise, index) => (
+                     <View style={styles.exerciseCard} key={index}>
               <Image
                 source={{ uri: exercise.image }}
                 style={styles.exerciseImage}
@@ -278,7 +155,7 @@ const [selectedDay, setSelectedDay] = useState("Thursday");
                 <View style={styles.exerciseTop}>
                   <View style={styles.exerciseTitleBox}>
                     <Text style={styles.exerciseName}>
-                      {exercise.name}
+                      {exercise.exercise_name}
                     </Text>
 
                     <Text style={styles.exerciseSets}>
@@ -286,22 +163,7 @@ const [selectedDay, setSelectedDay] = useState("Thursday");
                     </Text>
                   </View>
 
-                  <Pressable
-                    style={[
-                      styles.completeButton,
-                      isCompleted && styles.completedButton,
-                    ]}
-                    onPress={() => toggleExercise(exercise.id)}
-                  >
-                    <Text
-                      style={[
-                        styles.completeButtonText,
-                        isCompleted && styles.completedButtonText,
-                      ]}
-                    >
-                      {isCompleted ? "✓" : "Done"}
-                    </Text>
-                  </Pressable>
+                  
                 </View>
 
                 <Text style={styles.exerciseDescription}>
@@ -309,24 +171,13 @@ const [selectedDay, setSelectedDay] = useState("Thursday");
                 </Text>
               </View>
             </View>
-          );
-        })}
+         
+        ))):(<Text>Take Rest</Text>)}
 
-        {completedExercises.length ===
-          selectedWorkout.exercises.length && (
-          <View style={styles.successCard}>
-            <Text style={styles.successIcon}>🏆</Text>
-            <Text style={styles.successTitle}>
-              Workout Completed
-            </Text>
-            <Text style={styles.successText}>
-              Great job! You completed all exercises for{" "}
-              {selectedWorkout.title}.
-            </Text>
-          </View>
-        )}
+        
             </ScrollView>
-  </View>)
+  </View>
+  )
 }
 const styles = StyleSheet.create({
   screen: {
@@ -337,7 +188,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
     paddingTop: 60,
-    paddingBottom: 40,
+    paddingBottom: 110,
   },
 
   memberHeader: {

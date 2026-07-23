@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useState, useCallback} from "react";
 import {
   View,
   Text,
@@ -7,30 +7,147 @@ import {
   ScrollView,
   Pressable,
   StatusBar,
+  ActivityIndicator,
+  Alert,
 } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
+import { getStoredMember } from "../hooks/memberStorage";
+import COLORS from "../constants";
+import { CommonActions } from "@react-navigation/native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import API from "../hooks/api";
 
-const COLORS = {
-  background:"#070707",
-  card:"#151515",
-  orange:"#ff6600",
-  white:"#fff",
-  muted:"#999",
-  border:"#2b2b2b"
+export default function ProfileScreen({navigation}){
+
+const [loading, setLoading] = useState(true);
+  const [member, setMember] = useState([]);
+  
+const formatDate = (dateString) => {
+  if (!dateString) return "";
+
+  const [year, month, day] = dateString.split("-");
+
+  return `${day}/${month}/${year}`;
+};
+const getPlanBadge = (plan) => {
+  switch (plan) {
+    case "LifeLong":
+      return {
+        text: "LIFETIME MEMBER",
+        color: "#7B1FA2",
+      };
+
+    case "1 Year":
+      return {
+        text: "ELITE MEMBER",
+        color: "#FF8C00",
+      };
+
+    case "6 Months":
+      return {
+        text: "PREMIUM MEMBER",
+        color: "#1976D2",
+      };
+
+    case "3 Months":
+      return {
+        text: "STANDARD MEMBER",
+        color: "#2E7D32",
+      };
+
+    case "1 Month":
+      return {
+        text: "BASIC MEMBER",
+        color: "#616161",
+      };
+
+    default:
+      return {
+        text: "No Admission Plan",
+        color: "#9E9E9E",
+      };
+  }
+};
+const badge = getPlanBadge(member.plan_type);
+
+
+
+const handleLogout = () => {
+  Alert.alert(
+    "Logout",
+    "Are you sure you want to logout?",
+    [
+      {
+        text: "Cancel",
+        style: "cancel",
+      },
+      {
+        text: "Logout",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await AsyncStorage.removeItem("member");
+
+            navigation.dispatch(
+              CommonActions.reset({
+                index: 0,
+                routes: [{ name: "Login" }],
+              })
+            );
+          } catch (error) {
+            Alert.alert("Error", "Logout failed.");
+          }
+        },
+      },
+    ]
+  );
 };
 
-export default function ProfileScreen(){
 
-const member={
-    name:"Jasim R",
-    userId:"4545",
-    email:"jasim@gmail.com",
-    phone:"+91 9744175614",
-    dob:"12-05-2002",
-    gender:"Male",
-    plan:"Premium",
-    joined:"15-06-2026",
-    image:"https://res.cloudinary.com/vdbgtmdn/image/upload/v1/media/members/image1_awbei9"
-}
+
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+
+      const loadMember = async () => {
+        try {
+          const storedMember = await getStoredMember();
+          if (isActive) {
+            setMember(storedMember);
+          }
+          console.log(storedMember)
+        } catch (error) {
+          if (isActive) {
+            Alert.alert("Error", "Unable to load member details.");
+          }
+        } finally {
+          if (isActive) {
+            setLoading(false);
+          }
+        }
+      };
+
+      loadMember();
+
+      return () => {
+        isActive = false;
+      };
+    }, [])
+  );
+  
+  if (loading) {
+    return (
+      <View style={{
+        flex: 1,
+        backgroundColor: COLORS.background,
+        justifyContent: "center",
+        alignItems: "center",
+      }}>
+        <ActivityIndicator size="large" color="#ff6600" />
+      </View>
+    );
+  }
 
 return(
 
@@ -49,7 +166,7 @@ barStyle="light-content"
 <View style={styles.profileCard}>
 
 <Image
-source={{uri:member.image}}
+source={{uri:member.profile_image}}
 style={styles.image}
 />
 
@@ -58,9 +175,18 @@ style={styles.image}
 </Text>
 
 <Text style={styles.id}>
-User ID : {member.userId}
+User ID : {member.user_id}
 </Text>
-
+<View
+  style={[
+    styles.planBadge,
+    { backgroundColor: badge.color }
+  ]}
+>
+  <Text style={styles.planBadgeText}>
+    {badge.text}
+  </Text>
+</View>
 </View>
 
 <View style={styles.card}>
@@ -69,23 +195,28 @@ User ID : {member.userId}
 
 <Item title="Phone" value={member.phone}/>
 
-<Item title="Date of Birth" value={member.dob}/>
+<Item title="Date of Birth" value={formatDate(member.date_of_birth)}/>
 
 <Item title="Gender" value={member.gender}/>
-
-<Item title="Membership" value={member.plan}/>
-
-<Item title="Joined Date" value={member.joined}/>
+<Item title="Document Type" value={member?.document_type || "--"}/>
+<Item title="Joined Date" value={formatDate(member.joined_date)}/>
 
 </View>
 
-<Pressable style={styles.button}>
+<Pressable style={styles.button} onPress={() =>
+              navigation.navigate(
+                "Edit",
+                {
+                  member,
+                }
+              )
+            }>
 <Text style={styles.buttonText}>
 Edit Profile
 </Text>
 </Pressable>
 
-<Pressable style={styles.button}>
+<Pressable style={styles.button} onPress={() => navigation.navigate("Membership")}>
 <Text style={styles.buttonText}>
 Membership Details
 </Text>
@@ -93,7 +224,7 @@ Membership Details
 
 <Pressable
 style={[styles.button,{backgroundColor:"#ff3b30"}]}
->
+ onPress={handleLogout}>
 <Text style={styles.buttonText}>
 Logout
 </Text>
@@ -138,7 +269,7 @@ padding:20
 content: {
     paddingHorizontal: 18,
     paddingTop: 60,
-    paddingBottom: 80,
+    paddingBottom: 110,
   },
 
 profileCard:{
@@ -208,6 +339,21 @@ buttonText:{
 color:"#fff",
 fontWeight:"700",
 fontSize:16
-}
+},
+planBadge: {
+  
+  marginTop: 6,
+  paddingHorizontal: 14,
+  paddingVertical: 6,
+  borderRadius: 20,
+  
+},
+
+planBadgeText: {
+  color: "#fff",
+  fontSize: 12,
+  fontWeight: "700",
+  letterSpacing: 1,
+},
 
 });

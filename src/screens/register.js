@@ -10,6 +10,7 @@ import {
   Platform,
   StatusBar,
   Alert,
+  TouchableOpacity
 } from "react-native";
 
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -18,9 +19,12 @@ import * as ImagePicker from "expo-image-picker";
 import COLORS from "../constants";
 import API from "../hooks/api";
 
+
 export default function Register({ navigation }) {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [profileImage, setProfileImage] = useState(null);
+  const [documentImage, setDocumentImage] = useState(null);
+
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [formData, setFormData] = useState({
@@ -31,6 +35,11 @@ export default function Register({ navigation }) {
     date_of_birth: "",
     gender: "",
     password: "",
+    document_type:"",
+    admission_status:"",
+    admission_amount:"",
+    payment_mode:"",
+    plan_type:"",
 
   });
 
@@ -88,6 +97,63 @@ export default function Register({ navigation }) {
       setProfileImage(result.assets[0]);
     }
   };
+const openCamera = async () => {
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+
+  if (!permission.granted) {
+    alert("Camera permission is required.");
+    return;
+  }
+
+  const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    quality: 1,
+  });
+
+  if (!result.canceled) {
+    setDocumentImage(result.assets[0]);
+  }
+};
+
+const openGallery = async () => {
+  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+  if (!permission.granted) {
+    alert("Gallery permission is required.");
+    return;
+  }
+
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    quality: 1,
+  });
+
+  if (!result.canceled) {
+    setDocumentImage(result.assets[0]);
+  }
+};
+const showImagePicker = () => {
+  Alert.alert(
+    "Upload Document",
+    "Choose an option",
+    [{
+        text: "Cancel",
+        style: "cancel",
+      },
+      {
+        text: "Take Photo",
+        onPress: openCamera,
+      },
+      {
+        text: "Choose from Gallery",
+        onPress: openGallery,
+      }
+      
+    ],
+    { cancelable: true }
+  );
+};
+
 
   const handleRegister = async () => {
   const requiredFields = [
@@ -97,7 +163,9 @@ export default function Register({ navigation }) {
     "date_of_birth",
     "gender",
     "password",
-  ];
+    "document_type",
+    "admission_status",
+    ];
 
   for (const key of requiredFields) {
     if (!formData[key]?.toString().trim()) {
@@ -119,6 +187,19 @@ export default function Register({ navigation }) {
       "Password error",
       "Password and confirm password do not match"
     );
+    if (formData.admission_status === "Paid") {
+    if (
+        !formData.admission_amount ||
+        !formData.payment_mode ||
+        !formData.plan_type
+    ) {
+        Alert.alert(
+            "Required",
+            "Please complete all payment details."
+        );
+        return;
+    }
+}
     return;
   }
 
@@ -141,6 +222,11 @@ export default function Register({ navigation }) {
   data.append("date_of_birth", formData.date_of_birth);
   data.append("gender", formData.gender);
   data.append("password", formData.password);
+  data.append("document_type", formData.document_type);
+  data.append("admission_status", formData.admission_status);
+  data.append("admission_amount", formData.admission_amount);
+  data.append("payment_mode", formData.payment_mode);
+  data.append("plan_type", formData.plan_type);
 
   data.append("profile_image", {
     uri: profileImage.uri,
@@ -150,7 +236,18 @@ export default function Register({ navigation }) {
     type:
       profileImage.mimeType ||
       "image/jpeg",
-  });
+  })
+  data.append("document_image", {
+    uri: documentImage.uri,
+    name:
+      documentImage.fileName ||
+      `document-${Date.now()}.jpg`,
+    type:
+      documentImage.mimeType ||
+      "image/jpeg",
+  })
+  
+  ;
 
   try {
     const response = await API.post("/members/create/", data);
@@ -163,7 +260,8 @@ export default function Register({ navigation }) {
       [
         {
           text: "OK",
-          onPress: () => navigation.replace("Login"),
+          onPress: () => navigation.goBack(),
+          
         },
       ]
     );
@@ -346,7 +444,7 @@ export default function Register({ navigation }) {
               <Picker.Item label="Other" value="Other" />
             </Picker>
           </View>
-
+                  
           <Text style={styles.label}>Password</Text>
 
           <TextInput
@@ -397,6 +495,106 @@ export default function Register({ navigation }) {
             )}
           </Pressable>
 
+<Text style={styles.label}>Admission Status</Text>
+
+          <View style={styles.pickerContainer}>
+            <Picker
+  selectedValue={formData.admission_status}
+  onValueChange={(value) =>
+    setFormData({
+      ...formData,
+      admission_status: value,
+      admission_amount: value === "Unpaid" ? "" : formData.admission_amount,
+      payment_mode: value === "Other" ? "" : formData.payment_mode,
+      plan_type: value === "Unpaid" ? "" : formData.plan_type,
+    })
+  }
+>
+              <Picker.Item
+                label="Admission Status"
+                value=""
+                color={COLORS.muted}
+              />
+              <Picker.Item label="Paid" value="Paid" />
+              <Picker.Item label="Unpaid" value="Unpaid" />
+            </Picker>
+          </View>
+          {formData.admission_status === "Paid" && (
+  <>
+    <Text style={styles.label}>Admission Amount</Text>
+    <TextInput
+      style={styles.input}
+      placeholder="Enter Admission Amount"
+      placeholderTextColor={COLORS.muted}
+      value={formData.admission_amount}
+      onChangeText={(value) => handleChange("admission_amount", value)}
+      keyboardType="numeric"
+    />
+
+    <Text style={styles.label}>Payment Method</Text>
+    <View style={styles.pickerContainer}>
+      <Picker
+        selectedValue={formData.payment_mode}
+        onValueChange={(value) => handleChange("payment_mode", value)}
+      >
+        <Picker.Item label="Payment Mode" value="" />
+        <Picker.Item label="Cash" value="Cash" />
+        <Picker.Item label="UPI" value="UPI" />
+        <Picker.Item label="Net Banking" value="Net_Banking" />
+      </Picker>
+    </View>
+
+    <Text style={styles.label}>Plan Type</Text>
+    <View style={styles.pickerContainer}>
+      <Picker
+        selectedValue={formData.plan_type}
+        onValueChange={(value) => handleChange("plan_type", value)}
+      >
+        <Picker.Item label="Plan Type" value="" />
+        <Picker.Item label="LifeLong" value="LifeLong" />
+        <Picker.Item label="1 Year" value="1 Year" />
+        <Picker.Item label="6 Months" value="6 Months" />
+        <Picker.Item label="3 Months" value="3 Months" />
+        <Picker.Item label="1 Month" value="1 Month" />
+      </Picker>
+    </View>
+  </>
+)}
+          <Text style={styles.label}>Document Type</Text>
+          <View style={styles.pickerContainer}>
+            <Picker
+              selectedValue={formData.document_type}
+              onValueChange={(value) => handleChange("document_type", value)}
+              dropdownIconColor={COLORS.orange}
+              style={styles.picker}
+            >
+              <Picker.Item
+                label="Document Type"
+                value=""
+                color={COLORS.muted}
+              />
+              <Picker.Item label="Aadhaar Card" value="AadhaarCard" />
+              <Picker.Item label="Pan Card" value="PanCard" />
+              <Picker.Item label="Voter Id" value="VoterId" />
+              <Picker.Item label="Other" value="Other" />
+              
+            </Picker>
+          </View>
+
+          <TouchableOpacity
+  style={styles.uploadButton}
+  onPress={showImagePicker}
+>
+  <Text style={styles.uploadText}>
+    📎 Upload Document
+  </Text>
+</TouchableOpacity>
+{documentImage && (
+  <Image
+    source={{ uri: documentImage.uri }}
+    style={styles.previewImage}
+  />
+)}
           <Pressable
             style={({ pressed }) => [
               styles.registerButton,
@@ -409,17 +607,7 @@ export default function Register({ navigation }) {
             </Text>
           </Pressable>
 
-          <View style={styles.loginRow}>
-            <Text style={styles.normalText}>
-              Already have an account?{" "}
-            </Text>
-
-            <Pressable
-              onPress={() => navigation?.navigate("Login")}
-            >
-              <Text style={styles.loginLink}>Login</Text>
-            </Pressable>
-          </View>
+          
         </View>
       </ScrollView>
     </View>
@@ -651,4 +839,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
+  uploadButton: {
+  height: 55,
+  backgroundColor: "#FF6B00",
+  borderRadius: 12,
+  justifyContent: "center",
+  alignItems: "center",
+  marginTop: 15,
+  marginBottom: 20,
+},
+
+uploadText: {
+  color: "#fff",
+  fontSize: 16,
+  fontWeight: "bold",
+},
+
+previewImage: {
+  width: "100%",
+  height: 180,
+  borderRadius: 12,
+  marginTop: 15,
+  marginBottom: 30,
+  resizeMode: "cover",
+},
+disabledInput: {
+    backgroundColor: "#444",
+    color: "#888",
+    opacity: 0.6,
+},
 });

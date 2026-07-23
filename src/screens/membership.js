@@ -1,4 +1,5 @@
-import React, { useState } from "react"
+import React, {useState, useCallback} from "react";
+import RazorpayCheckout from "react-native-razorpay";
 import {
   View,
   Text,
@@ -8,99 +9,213 @@ import {
   Image,
   StatusBar,
   Alert,
+  ActivityIndicator,
   
 } from "react-native";
 import COLORS from "../constants";
-
+import { useFocusEffect } from "@react-navigation/native";
+import { getStoredMember } from "../hooks/memberStorage";
+import API from "../hooks/api";
 
 export default function MembershipScreen() {
-   const member = {
-    name: "Jasim R",
-    userId: "4545",
-    plan: "Premium",
-    remainingDays: 24,
-    attendance: "Present",
-    profileImage:
-      "https://res.cloudinary.com/vdbgtmdn/image/upload/v1/media/members/image1_awbei9",
-  };
+   const [loading, setLoading] = useState(true);
+  const [member, setMember] = useState(null);
+  const [membership, setMembership]=useState(null);
   const membershipPlans = [
   {
     id: 1,
     name: "Basic",
     price: 1300,
-    validity: "1 Month",
+    validity: 1,
     features: [
       "Gym access",
-      "Basic workout plan",
-      "Attendance tracking",
+      "Free Paraking Access",
+      "Locker Facility",
+      "Cardio Access",
     ],
   },
   {
     id: 2,
     name: "Premium",
     price: 4500,
-    validity: "6 Months",
+    validity: 6,
     features: [
-      "Full gym access",
-      "Trainer guidance",
-      "Custom workout plan",
-      "Attendance tracking",
+      "Personal Trainer Support",
+      "Locker Facility",
+      "Diet Plan",
+      "Monthly Fitness Assessment",
+      "Yoga Classes",
     ],
   },
   {
     id: 3,
     name: "Elite",
     price: 7500,
-    validity: "12 Months",
+    validity: 12,
     features: [
-      "Unlimited gym access",
-      "Personal trainer support",
-      "Advanced workout plan",
-      "Priority support",
+      "Customized Workout Plan",
+      "Customized Diet Plan",
+      "Unlimited Yoga Sessions",
+      "Priority Trainer Support",
+      "Body Composition Analysis",
+      " Premium Member Benefits",
     ],
   },
 ];
-const [memberMembership] = useState({
-    member_name: "Jasim R",
-    plan: "Premium",
-    amount: 4500,
-    status: "Active",
-    start_date: "01-07-2026",
-    expiry_date: "01-01-2027",
-    remaining_days: 4,
-  });
 
-  const canRenew =
-    memberMembership.status === "Expired" ||
-    memberMembership.status === "Inactive" ||
-    memberMembership.remaining_days <= 5;
+const formatDate = (dateString) => {
+  if (!dateString) return "";
 
-  const handleSelectPlan = (plan) => {
-    if (!canRenew) {
+  const [year, month, day] = dateString.split("-");
+
+  return `${day}/${month}/${year}`;
+};
+
+  const fetchMembership = async (userId) => {
+  try {
+    const response = await API.get(
+      `/membership/${userId}/`
+    );
+    const oneMember = Array.isArray(response.data)
+      ? response.data[0]
+      : response.data;
+
+    setMembership(oneMember || null);
+  } catch (error) {
+   console.log(
+      "Membership error:",
+      error.response?.data || error.message
+    );
+
+    setMembership(null);
+  }
+};
+const handlePayment = async (planName, amount, validity) => {
+  try {
+    if (!member?.user_id) {
+      Alert.alert("Error", "Member details not found");
+      return;
+    }
+
+    if (
+      membership?.status === "Paid" &&
+      Number(membership?.remaining_days) > 5
+    ) {
       Alert.alert(
         "Renewal not available",
-        "Your current plan is active. Renewal is allowed only when 5 or fewer days remain."
+        `You already have an active ${membership.plan} plan. Renewal is allowed only when 5 or fewer days remain.`
       );
       return;
     }
 
+    const orderRes = await API.post("/payment/create-order/", {
+      user_id: member.user_id,
+      plan: planName,
+      amount,
+      validity,
+    });
+
+    const options = {
+      key: orderRes.data.key,
+      amount: orderRes.data.amount,
+      currency: orderRes.data.currency || "INR",
+      order_id: orderRes.data.order_id,
+      name: "Infinity Wellness Hub",
+      description: `${planName} Membership`,
+
+      prefill: {
+        name: member.name,
+        email: member.email,
+        contact: member.phone,
+      },
+
+      theme: {
+        color: "#ff6600",
+      },
+    };
+
+    const paymentData = await RazorpayCheckout.open(options);
+
+    await API.post("/payment/save/", {
+      user_id: member.user_id,
+      plan: planName,
+      amount,
+      validity,
+      razorpay_payment_id: paymentData.razorpay_payment_id,
+      razorpay_order_id: paymentData.razorpay_order_id,
+      razorpay_signature: paymentData.razorpay_signature,
+    });
+
     Alert.alert(
-      "Confirm Membership",
-      `${plan.name} Plan\n₹${plan.price}\n${plan.validity}`,
-      [
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
-        {
-          text: "Continue",
-          onPress: () => {
-            console.log("Selected plan:", plan);
-          },
-        },
-      ]
+      "Payment successful",
+      `${planName} plan activated successfully`
     );
-  };
+
+    await fetchMembership(member.user_id);
+  } catch (error) {
+    console.log(
+      "Payment error:",
+      error.response?.data || error
+    );
+
+    Alert.alert(
+      "Payment failed",
+      error.response?.data?.error ||
+        error.description ||
+        error.message ||
+        "Unable to complete payment"
+    );
+  }
+};
+const canRenew =
+  !membership ||
+  membership.status !== "Paid" ||
+  membership.remaining_days <= 5;
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+
+      const loadMember = async () => {
+        try {
+          const storedMember = await getStoredMember();
+          if (isActive) {
+            setMember(storedMember);
+          }await fetchMembership(storedMember.user_id)
+          
+        } catch (error) {
+          if (isActive) {
+            Alert.alert("Error", "Unable to load member details.");
+          }
+        } finally {
+          if (isActive) {
+            setLoading(false);
+          }
+        }
+      };
+
+      loadMember();
+
+      return () => {
+        isActive = false;
+      };
+    }, [])
+  );
+  
+  if (loading) {
+    return (
+      <View style={{
+        flex: 1,
+        backgroundColor: COLORS.background,
+        justifyContent: "center",
+        alignItems: "center",
+      }}>
+        <ActivityIndicator size="large" color="#ff6600" />
+      </View>
+    );
+  }
+  
+
 
   return (
 <View style={styles.screen}>
@@ -119,7 +234,7 @@ const [memberMembership] = useState({
           </View>
 
           <Image
-            source={{ uri: member.profileImage }}
+            source={{ uri: member.profile_image }}
             style={styles.profileImage}
           />
         </View>
@@ -139,14 +254,14 @@ const [memberMembership] = useState({
               <Text style={styles.smallLabel}>CURRENT PLAN</Text>
 
               <Text style={styles.currentPlan}>
-                {memberMembership.plan}
+                {membership?.plan || "No Active Plan"}
               </Text>
             </View>
 
             <View
               style={[
                 styles.statusBadge,
-                memberMembership.status === "Active"
+                membership.status === "Paid"
                   ? styles.activeBadge
                   : styles.expiredBadge,
               ]}
@@ -154,12 +269,12 @@ const [memberMembership] = useState({
               <Text
                 style={[
                   styles.statusText,
-                  memberMembership.status === "Active"
+                  membership.status === "Paid"
                     ? styles.activeText
                     : styles.expiredText,
                 ]}
               >
-                {memberMembership.status}
+                {membership?.status || "Inactive"}
               </Text>
             </View>
           </View>
@@ -167,22 +282,22 @@ const [memberMembership] = useState({
           <View style={styles.detailsGrid}>
             <DetailItem
               title="Member"
-              value={memberMembership.member_name}
+              value={member.name}
             />
 
             <DetailItem
               title="Amount"
-              value={`₹${memberMembership.amount}`}
+              value={`₹${membership?.amount ?? 0 }`}
             />
 
             <DetailItem
               title="Start Date"
-              value={memberMembership.start_date}
+              value={formatDate(membership?.start_date || "-")}
             />
 
             <DetailItem
               title="Expiry Date"
-              value={memberMembership.expiry_date}
+              value={formatDate(membership?.expiry_date || "-") }
             />
           </View>
 
@@ -192,7 +307,7 @@ const [memberMembership] = useState({
             </Text>
 
             <Text style={styles.remainingValue}>
-              {memberMembership.remaining_days}
+              {membership?.remaining_days || 0}
             </Text>
           </View>
 
@@ -210,7 +325,7 @@ const [memberMembership] = useState({
             key={plan.id}
             style={[
               styles.planCard,
-              plan.name === memberMembership.plan &&
+              plan.name === membership.plan &&
                 styles.currentPlanCard,
             ]}
           >
@@ -221,8 +336,7 @@ const [memberMembership] = useState({
                 </Text>
 
                 <Text style={styles.validity}>
-                  {plan.validity}
-                </Text>
+                  {plan.validity} Month Plan</Text>
               </View>
 
               <Text style={styles.price}>
@@ -250,7 +364,13 @@ const [memberMembership] = useState({
                 !canRenew && styles.disabledButton,
                 pressed && canRenew && styles.pressedButton,
               ]}
-              onPress={() => handleSelectPlan(plan)}
+              onPress={() =>
+  handlePayment(
+    plan.name,
+    plan.price,
+    plan.validity
+  )
+}
             >
               <Text
                 style={[
@@ -258,7 +378,7 @@ const [memberMembership] = useState({
                   !canRenew && styles.disabledButtonText,
                 ]}
               >
-                {plan.name === memberMembership.plan
+                {plan.name === membership.plan
                   ? canRenew
                     ? "Renew Current Plan"
                     : "Current Plan"
@@ -289,7 +409,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
     paddingTop: 60,
-    paddingBottom: 50,
+    paddingBottom: 110,
   },
 
   memberHeader: {

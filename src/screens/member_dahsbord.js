@@ -9,95 +9,262 @@ import {
   StatusBar,
   ActivityIndicator,
   Alert,
+  TouchableOpacity
 } from "react-native";
 import API from "../hooks/api";
 import COLORS from "../constants";
 import { useFocusEffect } from "@react-navigation/native";
 import { getStoredMember } from "../hooks/memberStorage";
+import { checkMembership } from "../hooks/membership_protactor";
 
 
 export default function MemberDashboard({ navigation }) {
- const [member, setMember] = useState(null);
-  const [membership, setMembership] = useState(null);
+ const today = new Date().toISOString().split("T")[0];
+   const [membership, setMembership]=useState([]);
   const [loading, setLoading] = useState(true);
-   
-  const fetchDashboard = async () => {
+  const [member, setMember] = useState(null);
+  const [dayReport, setDayReport]=useState([])
+  const [workoutDay, setWorkoutDay] = useState(""); 
+  const [workouts, setWorkouts] = useState(""); 
+  const [selectedDate, setSelectedDate] = useState(new Date());
+const [attendanceReport, setAttendanceReport] = useState([]);
+const [weeklyData, setWeeklyData] = useState([]);
+const [totalCheckins, setTotalCheckins] = useState(0);
+const [avgAttendance, setAvgAttendance] = useState(0);
+const monthTitle = selectedDate?.toLocaleDateString("en-US", {
+  month: "long",
+  year: "numeric",
+}) || "";  
+const fetchDayAttendance = async (userId) => {
   try {
-    setLoading(true);
+    const response = await API.get(`/attendance/${userId}/?day=${today}`);
+   const todayRecord = Array.isArray(response.data)
+      ? response.data[0]
+      : response.data;
 
-    const savedMember = await getStoredMember();
-
-    console.log("Saved member:", savedMember);
-
-    
-
-    
-    const memberResponse = await API.get(
-      `/members/${savedMember.user_id}/`
-    );
-
-    setMember(memberResponse.data);
-
-    
-    try {
-      const membershipResponse = await API.get(
-        "/membership/view/",
-        {
-          params: {
-            user_id: savedMember.user_id,
-          },
-        }
-      );
-
-      console.log(
-        "Membership response:",
-        membershipResponse.data
-      );
-
-      setMembership(membershipResponse.data);
-    } catch (membershipError) {
-      console.log(
-        "Membership error:",
-        membershipError.response?.status,
-        membershipError.response?.data
-      );
-
-      if (membershipError.response?.status === 404) {
-        // New member has no membership
-        setMembership(null);
-      } else {
-        throw membershipError;
-      }
-    }
+    setDayReport(todayRecord || null);
   } catch (error) {
     console.log(
-      "Dashboard error:",
+      "Attendance error:",
       error.response?.data || error.message
     );
 
-    Alert.alert(
-      "Error",
-      error.response?.data?.detail ||
-        error.response?.data?.message ||
-        "Unable to load dashboard"
-    );
-  } finally {
-    setLoading(false);
+    setDayReport(null);
   }
-};  useFocusEffect(
-    useCallback(() => {
-      fetchDashboard();
-    }, [])
-  );
+};
+const fetchMembership = async (userId) => {
+  try {
+    const response = await API.get(
+      `/membership/${userId}/`
+    );
+    
+    const oneMember = Array.isArray(response.data)
+      ? response.data[0]
+      : response.data;
 
-  if (loading) {
+    setMembership(oneMember || null);
+  } catch (error) {
+   console.log(
+      "Membership error:",
+      error.response?.data || error.message
+    );
+
+    setMembership(null);
+  }
+};
+const fetchActivity = async (userId) => {
+  try {
+    const response = await API.get(`/member-workout/${userId}/`);
+    setWorkouts(response.data.activities) 
+    setWorkoutDay(response.data.workout_day);
+   
+
+  } catch (error) {
+    console.log(error);
+    
+  }
+ 
+};
+
+
+
+ useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+
+      const loadMember = async () => {
+        try {
+          const storedMember = await getStoredMember();
+          if (isActive) {
+            setMember(storedMember);
+          }await fetchDayAttendance(storedMember.user_id);
+          await fetchMembership(storedMember.user_id);
+          await fetchActivity(storedMember.user_id);
+          fetchAttendanceReport()
+        }
+        catch (error) {
+        console.log(
+          "Load error:",
+          error.response?.status,
+          error.response?.data || error.message
+        );
+
+        if (isActive) {
+          Alert.alert(
+            "Error",
+            error.response?.data?.message ||
+              error.response?.data?.detail ||
+              error.message ||
+              "Unable to load details"
+          );
+        }
+        } finally {
+          if (isActive) {
+            setLoading(false);
+          }
+        }
+      };
+
+      loadMember();
+
+      return () => {
+        isActive = false;
+      };
+    }, [today, selectedDate])
+  );
+  const fetchAttendanceReport = async () => {
+  try {
+    const member = await getStoredMember();
+
+    if (!member?.user_id) {
+      console.log("Member ID not found");
+      return;
+    }
+
+    const response = await API.get(
+      `/attendance/${member.user_id}/`
+    );
+
+    const selectedMonth = selectedDate.getMonth();
+    const selectedYear = selectedDate.getFullYear();
+
+    const selectedMonthData = response.data.filter((item) => {
+      const itemDate = new Date(`${item.date}T00:00:00`);
+
+      return (
+        itemDate.getMonth() === selectedMonth &&
+        itemDate.getFullYear() === selectedYear
+      );
+    });
+
+    setAttendanceReport(selectedMonthData);
+
+    const presentDays = selectedMonthData.filter(
+      (item) => item.status === "Present"
+    ).length;
+
+    setTotalCheckins(presentDays);
+
+    const today = new Date();
+
+    const isCurrentMonth =
+      selectedMonth === today.getMonth() &&
+      selectedYear === today.getFullYear();
+
+    const daysInMonth = new Date(
+      selectedYear,
+      selectedMonth + 1,
+      0
+    ).getDate();
+
+    const totalCalculatedDays = isCurrentMonth
+      ? today.getDate()
+      : daysInMonth;
+
+    const percentage =
+      totalCalculatedDays > 0
+        ? (presentDays / totalCalculatedDays) * 100
+        : 0;
+
+    setAvgAttendance(percentage.toFixed(1));
+
+    const weeks = [0, 0, 0, 0, 0];
+
+    selectedMonthData.forEach((item) => {
+      if (item.status !== "Present") return;
+
+      const day = new Date(`${item.date}T00:00:00`).getDate();
+
+      if (day <= 7) {
+        weeks[0]++;
+      } else if (day <= 14) {
+        weeks[1]++;
+      } else if (day <= 21) {
+        weeks[2]++;
+      } else if (day <= 28) {
+        weeks[3]++;
+      } else {
+        weeks[4]++;
+      }
+    });
+
+    setWeeklyData([
+      { label: "Week 1", value: weeks[0], total: 7 },
+      { label: "Week 2", value: weeks[1], total: 7 },
+      { label: "Week 3", value: weeks[2], total: 7 },
+      { label: "Week 4", value: weeks[3], total: 7 },
+      {
+        label: "Week 5",
+        value: weeks[4],
+        total: Math.max(daysInMonth - 28, 0),
+      },
+    ]);
+  } catch (error) {
+    console.log(
+      "Attendance report error:",
+      error.response?.data || error.message
+    );
+  }
+};
+  const handlePreviousMonth = () => {
+  setSelectedDate(prev => {
+    const date = new Date(prev);
+    date.setMonth(date.getMonth() - 1);
+    return date;
+  });
+};
+const handleNextMonth = () => {
+  const today = new Date();
+
+  setSelectedDate((prev) => {
+    const next = new Date(prev);
+    next.setMonth(next.getMonth() + 1);
+
+    
+    if (
+      next.getFullYear() > today.getFullYear() ||
+      (next.getFullYear() === today.getFullYear() &&
+        next.getMonth() > today.getMonth())
+    ) {
+      return prev;
+    }
+
+    return next;
+  });
+};
+    if (loading) {
     return (
-      <View>
+      <View style={{
+        flex: 1,
+        backgroundColor: COLORS.background,
+        justifyContent: "center",
+        alignItems: "center",
+      }}>
         <ActivityIndicator size="large" color="#ff6600" />
       </View>
     );
   }
-  
+
   return (
     <View style={styles.screen}>
       <StatusBar
@@ -173,13 +340,13 @@ export default function MemberDashboard({ navigation }) {
 
         <View style={styles.summaryGrid}>
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryIcon}>✓</Text>
-            {/* <Text style={styles.summaryValue}>{member.attendance}</Text> */}
+            <Text style={styles.summaryIcon}>{dayReport?.status ==="Present" ? "✓" : "❌"}</Text>
+            <Text style={styles.summaryValue}>{dayReport?.status || "Absent"}</Text>
             <Text style={styles.summaryLabel}>Attendance</Text>
           </View>
 
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryIcon}>24</Text>
+            <Text style={styles.summaryIcon}>{membership.remaining_days}</Text>
             <Text style={styles.summaryValue}>Days</Text>
             <Text style={styles.summaryLabel}>Plan Remaining</Text>
           </View>
@@ -190,7 +357,7 @@ export default function MemberDashboard({ navigation }) {
         <View style={styles.actionGrid}>
           <Pressable
             style={styles.actionCard}
-            onPress={() => navigation.navigate("Attendance")}
+            onPress={() => checkMembership(navigation, "Attendance")}
           >
             <Text style={styles.actionIcon}>📅</Text>
             <Text style={styles.actionTitle}>Attendance</Text>
@@ -201,7 +368,7 @@ export default function MemberDashboard({ navigation }) {
 
           <Pressable
             style={styles.actionCard}
-            onPress={() => navigation.navigate("Workout")}
+            onPress={() => checkMembership(navigation, "Workout")}
           >
             <Text style={styles.actionIcon}>🏋️</Text>
             <Text style={styles.actionTitle}>Workout</Text>
@@ -232,19 +399,100 @@ export default function MemberDashboard({ navigation }) {
             </Text>
           </Pressable>
         </View>
+        <View style={styles.analyticsCard}>
+  <Text style={styles.analyticsTitle}>
+    Attendance Analytics
+  </Text>
 
+  <View style={styles.monthNavigation}>
+    <TouchableOpacity
+      style={styles.monthButton}
+      onPress={handlePreviousMonth}
+    >
+      <Text style={styles.monthButtonText}>‹</Text>
+    </TouchableOpacity>
+
+    <Text style={styles.monthTitle}>{monthTitle}</Text>
+
+    <TouchableOpacity
+      style={styles.monthButton}
+      onPress={handleNextMonth}
+    >
+      <Text style={styles.monthButtonText}>›</Text>
+    </TouchableOpacity>
+  </View>
+
+  <View style={styles.weekList}>
+    {weeklyData.map((week) => {
+      const progress =
+        week.total > 0
+          ? Math.min((week.value / week.total) * 100, 100)
+          : 0;
+
+      return (
+        <View key={week.label} style={styles.weekRow}>
+          <Text style={styles.weekLabel}>
+            {week.label}
+          </Text>
+
+          <View style={styles.weekBarBackground}>
+            <View
+              style={[
+                styles.weekBarFill,
+                { width: `${progress}%` },
+              ]}
+            />
+          </View>
+
+          <Text style={styles.weekValue}>
+            {week.value}/{week.total}
+          </Text>
+        </View>
+      );
+    })}
+  </View>
+
+  <View style={styles.overallSection}>
+    <Text style={styles.overallLabel}>
+      Overall Attendance
+    </Text>
+
+    <Text style={styles.overallValue}>
+      {avgAttendance}%
+    </Text>
+
+    <View style={styles.overallBarBackground}>
+      <View
+        style={[
+          styles.overallBarFill,
+          {
+            width: `${Math.min(
+              Number(avgAttendance),
+              100
+            )}%`,
+          },
+        ]}
+      />
+    </View>
+
+    <Text style={styles.presentText}>
+      Present: {totalCheckins} days
+    </Text>
+  </View>
+</View>
         <View style={styles.todayWorkout}>
           <View>
             <Text style={styles.smallLabel}>TODAY'S FITNESS MISSION</Text>
-            <Text style={styles.workoutTitle}>Chest Day</Text>
-            <Text style={styles.workoutText}>
-              Bench press, chest fly and push-ups
-            </Text>
+            <Text style={styles.workoutTitle}>{workoutDay || "Rest Day"}</Text>
+            {workouts.length > 0 ? (workouts.map((exercise, index) => (
+            <Text key={index} style={styles.workoutText}>
+              {exercise.exercise_name}
+            </Text>))):(<Text style={styles.workoutText}>Take Rest</Text>)}
           </View>
 
           <Pressable
             style={styles.startButton}
-            onPress={() => navigation.navigate("Workout")}
+            onPress={() => checkMembership(navigation, "Workout")}
           >
             <Text style={styles.startButtonText}>Start</Text>
           </Pressable>
@@ -264,7 +512,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
     paddingTop: 60,
-    paddingBottom: 40,
+    paddingBottom: 110,
   },
 
   header: {
@@ -475,5 +723,129 @@ noMembershipText: {
   fontSize: 13,
   lineHeight: 20,
   marginTop: 7,
+},
+analyticsCard: {
+  backgroundColor:COLORS.card,
+  borderRadius: 20,
+  padding: 20,
+  marginHorizontal: 16,
+  marginTop: 10,
+  marginBottom: 20,
+  borderWidth: 1,
+  borderColor: "rgba(255, 102, 0, 0.3)",
+},
+
+analyticsTitle: {
+  color: COLORS.orange,
+  fontSize: 20,
+  fontWeight: "800",
+  marginBottom: 20,
+},
+
+monthNavigation: {
+  flexDirection: "row",
+  justifyContent: "space-between",
+  alignItems: "center",
+  marginBottom: 24,
+},
+
+monthButton: {
+  width: 42,
+  height: 42,
+  borderRadius: 21,
+  backgroundColor: "#2A2A2A",
+  justifyContent: "center",
+  alignItems: "center",
+},
+
+monthButtonText: {
+  color: "#FF6600",
+  fontSize: 28,
+  fontWeight: "700",
+  lineHeight: 30,
+},
+
+monthTitle: {
+  color: "#FFFFFF",
+  fontSize: 17,
+  fontWeight: "700",
+},
+
+weekList: {
+  gap: 16,
+},
+
+weekRow: {
+  flexDirection: "row",
+  alignItems: "center",
+},
+
+weekLabel: {
+  width: 58,
+  color: "#D1D1D1",
+  fontSize: 13,
+  fontWeight: "600",
+},
+
+weekBarBackground: {
+  flex: 1,
+  height: 10,
+  borderRadius: 10,
+  backgroundColor: "#303030",
+  overflow: "hidden",
+  marginHorizontal: 10,
+},
+
+weekBarFill: {
+  height: "100%",
+  borderRadius: 10,
+  backgroundColor: "#FF6600",
+},
+
+weekValue: {
+  width: 42,
+  textAlign: "right",
+  color: "#FFFFFF",
+  fontSize: 13,
+  fontWeight: "700",
+},
+
+overallSection: {
+  marginTop: 28,
+  paddingTop: 20,
+  borderTopWidth: 1,
+  borderTopColor: "#303030",
+},
+
+overallLabel: {
+  color: "#B5B5B5",
+  fontSize: 14,
+},
+
+overallValue: {
+  color: "#FF6600",
+  fontSize: 30,
+  fontWeight: "800",
+  marginTop: 5,
+},
+
+overallBarBackground: {
+  height: 12,
+  backgroundColor: "#303030",
+  borderRadius: 10,
+  overflow: "hidden",
+  marginTop: 12,
+},
+
+overallBarFill: {
+  height: "100%",
+  borderRadius: 10,
+  backgroundColor: "#FF6600",
+},
+
+presentText: {
+  color: "#D1D1D1",
+  fontSize: 13,
+  marginTop: 12,
 },
 });

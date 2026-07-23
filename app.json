@@ -1,28 +1,36 @@
 {
   "expo": {
-    "name": "GymApp",
-    "slug": "GymApp",
-    "version": "1.0.0",
+    "name": "Infinity Wellness Hub",
+    "slug": "Infinity-Wellness-Hub",
+    "version": "1.0.2",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "icon": "./src/assets/images/applogo.png",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+        "foregroundImage": "./src/assets/images/applogo.png",
+        "backgroundColor": "#000000"
+      },
+      "package": "com.jasim.infinitywellnesshub",
+      "versionCode": 1
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./src/assets/images/logo.png"
     },
     "plugins": [
       "expo-font",
-      "@react-native-community/datetimepicker"
-    ]
+      "@react-native-community/datetimepicker",
+      "expo-sharing",
+      "expo-splash-screen",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "2a2d341d-e05d-47a0-bb88-e26f69912dbe"
+      }
+    }
   }
 }

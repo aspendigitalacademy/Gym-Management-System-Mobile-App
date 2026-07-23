@@ -8,16 +8,18 @@ import {
   StyleSheet,
   StatusBar,
   Alert,
+  TouchableOpacity
 } from "react-native";
 import COLORS from "../constants";
 import API from "../hooks/api";
+import { Ionicons } from "@expo/vector-icons";
 
 export default function LoginScreen({ navigation }) {
 const [loginData, setLoginData] = useState({
   user_id: "",
   password: "",
 });
-
+const [showPassword, setShowPassword] = useState(false);
   
   const handleChange = (field, value) => {
    setLoginData((current) => ({
@@ -35,35 +37,36 @@ const handleLogin = async () => {
 
     return;
   }
-  //  if (
-  //     loginData.user_id === "admin" &&
-  //     loginData.password === "admin123"
-  //   ) {
-  //     localStorage.setItem("role", "Admin");
+   if (
+      loginData.user_id === "Admin" &&
+      loginData.password === "Admin123"
+    ) {
+     
 
-  //     navigate("/admin");
+       navigation.replace("admin");
  
 
   
-  // }
-  // if (loginData.user_id === "trainer" &&
-  //     loginData.password === "trainer123") {
-  //       localStorage.setItem("role", "Trainer");
+  }
+  if (loginData.user_id === "Trainer" &&
+      loginData.password === "Trainer123") {
+        
 
-  //     navigate("/trainer");
+      navigation.replace("trainer");
     
-  // }
+  }
    else {
 
    try {
     const response = await API.post("/login/", loginData);
 
     const memberData = response.data;
-
+    
     await AsyncStorage.setItem(
       "member",
       JSON.stringify(memberData)
     );
+    
      navigation.replace("membertab");
 
     } catch (error) {
@@ -78,21 +81,21 @@ const handleLogin = async () => {
 
 
   return (
-    <View style={styles.container}>
+    <View style={styles.screen}>
       <StatusBar
         barStyle="light-content"
         backgroundColor={COLORS.background}
       />
 
       <View style={styles.header}>
-        <Text style={styles.welcome}>Welcome Member</Text>
+        <Text style={styles.welcome}>Welcome Infinity Wellness Hub</Text>
         <Text style={styles.subtitle}>
           Sign in using your User ID and password
         </Text>
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.title}>Member Login</Text>
+        <Text style={styles.title}>Login</Text>
 
         <TextInput
           style={styles.input}
@@ -101,16 +104,32 @@ const handleLogin = async () => {
             onChangeText={(value) => handleChange("user_id", value)}
           placeholderTextColor={COLORS.muted}
         />
+        <View style={styles.passwordContainer}>
+  <TextInput
+    style={styles.passinput}
+    placeholder="Password"
+    placeholderTextColor={COLORS.muted}
+    value={loginData.password}
+    onChangeText={(value) =>
+      handleChange("password", value)
+    }
+    secureTextEntry={!showPassword}
+  />
 
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          placeholderTextColor={COLORS.muted}
-          value={loginData.password}
-            onChangeText={(value) => handleChange("password", value)}
-          secureTextEntry
-        />
-
+  <TouchableOpacity
+    onPress={() =>
+      setShowPassword((current) => !current)
+    }
+    style={styles.eyeIcon}
+    activeOpacity={0.7}
+  >
+    <Ionicons
+      name={showPassword ? "eye-off-outline" : "eye-outline"}
+      size={23}
+      color={COLORS.muted}
+    />
+  </TouchableOpacity>
+</View>
         <Pressable
           style={({ pressed }) => [
             styles.button,
@@ -122,11 +141,16 @@ const handleLogin = async () => {
         </Pressable>
 
         <View style={styles.registerRow}>
-          <Text style={styles.normalText}>Don't have an account? </Text>
+          <Text style={styles.normalText}>Forget your password </Text>
+          <TouchableOpacity
+  onPress={() => navigation.navigate("ForgotPassword")}
+>
+  <Text style={{ color: "#FF6B00", fontWeight: "600" }}>
+    Forgot Password?
+  </Text>
+</TouchableOpacity>
 
-          <Pressable onPress={() => navigation?.navigate("register")}>
-            <Text style={styles.link}>Register</Text>
-          </Pressable>
+          
         </View>
       </View>
     </View>
@@ -134,11 +158,12 @@ const handleLogin = async () => {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
     backgroundColor: COLORS.background,
     paddingHorizontal: 20,
     justifyContent: "center",
+    
   },
 
   header: {
@@ -195,7 +220,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     fontSize: 16,
     marginBottom: 16,
-  },
+     },
 
   button: {
     width: "100%",
@@ -234,4 +259,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
+  passwordContainer: {
+  width: "100%",
+  height: 54,
+  position: "relative",
+  marginBottom: 16,
+},
+
+passinput: {
+  width: "100%",
+  height: "100%",
+  backgroundColor: COLORS.card,
+  borderRadius: 12,
+  borderWidth: 1,
+  borderColor: COLORS.border,
+  color: COLORS.text,
+  paddingLeft: 16,
+  paddingRight: 50,
+  fontSize: 16,
+},
+
+eyeIcon: {
+  position: "absolute",
+  right: 15,
+  top: 0,
+  bottom: 0,
+  justifyContent: "center",
+  alignItems: "center",
+  width: 35,
+},
 });

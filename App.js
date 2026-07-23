@@ -1,6 +1,10 @@
 import React from "react";
 import { useFonts } from "expo-font";
 import Navigations from "./src/navigators";
+import {
+  SafeAreaProvider,
+  initialWindowMetrics,
+} from "react-native-safe-area-context";
 
 export default function App() {
 
@@ -14,5 +18,7 @@ export default function App() {
     return null;
   }
 
-  return <Navigations />;
+  return( <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <Navigations />
+    </SafeAreaProvider>);
 }
